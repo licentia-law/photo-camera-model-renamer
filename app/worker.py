@@ -89,6 +89,11 @@ class RenamerWorker(threading.Thread):
         except Exception as e:
             self._emit(EventType.ERROR_UI, message=f"치명적 오류 발생: {str(e)}")
             log_error(self.source_root, f"FATAL: {str(e)}")
+            
+        finally:
+            # 작업이 끝나면(성공이든 실패든) 로그 파일 핸들을 닫아 파일 잠금을 해제함
+            from .logger import close_loggers
+            close_loggers()
 
     def stop(self):
         self._stop_event.set()

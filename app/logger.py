@@ -14,14 +14,16 @@ def setup_loggers(result_dir: Path):
     """
     global _RUN_LOGGER, _ERROR_LOGGER
     
+    # 이전 핸들러가 있다면 정리 (파일 잠금 해제 목적)
+    close_loggers()
+    
     # 디렉터리 생성 보장
     result_dir.mkdir(parents=True, exist_ok=True)
     
     # 1. run.log 설정 (사용자 로깅용)
     _RUN_LOGGER = logging.getLogger("run_logger")
     _RUN_LOGGER.setLevel(logging.INFO)
-    # 기존 핸들러 제거 (중복 방지)
-    _RUN_LOGGER.handlers = []
+    _RUN_LOGGER.handlers = []  # 중복 핸들러 방지
     
     run_handler = logging.FileHandler(result_dir / "run.log", encoding="utf-8")
     run_formatter = logging.Formatter('%(asctime)s %(message)s', datefmt='%Y-%m-%dT%H:%M:%S%z')
@@ -38,6 +40,20 @@ def setup_loggers(result_dir: Path):
     error_formatter = logging.Formatter('%(asctime)s | %(message)s', datefmt='%Y-%m-%dT%H:%M:%S%z')
     error_handler.setFormatter(error_formatter)
     _ERROR_LOGGER.addHandler(error_handler)
+
+def close_loggers():
+    """
+    모든 로거의 핸들러를 닫고 제거하여 파일 점유를 해제합니다.
+    """
+    global _RUN_LOGGER, _ERROR_LOGGER
+    
+    loggers = [_RUN_LOGGER, _ERROR_LOGGER]
+    for logger in loggers:
+        if logger:
+            handlers = logger.handlers[:]
+            for handler in handlers:
+                handler.close()
+                logger.removeHandler(handler)
 
 def log_run_message(message: str):
     """

@@ -1,4 +1,5 @@
 # app/ui.py
+import subprocess
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, scrolledtext
 import queue
@@ -22,6 +23,7 @@ class MainWindow:
         self.progress_var = tk.DoubleVar(value=0.0)
         self.status_var = tk.StringVar(value="준비됨")
         self.count_var = tk.StringVar(value="0 / 0")
+        self.result_path = None # 결과 폴더 경로 저장용
         
         self._setup_ui()
         
@@ -57,15 +59,24 @@ class MainWindow:
         self.log_area = scrolledtext.ScrolledText(log_frame, height=15, state='disabled', font=('Consolas', 9))
         self.log_area.pack(fill=tk.BOTH, expand=True)
 
-        # 4. 컨트롤 버튼 (시작)
-        self.start_button = ttk.Button(main_frame, text="변환 시작", command=self.start_processing)
-        self.start_button.pack(pady=10)
+        # 4. 컨트롤 버튼 영역
+        control_frame = ttk.Frame(main_frame, padding="5")
+        control_frame.pack(pady=5)
+
+        self.start_button = ttk.Button(control_frame, text="변환 시작", command=self.start_processing)
+        self.start_button.pack(side=tk.LEFT, padx=5)
+        
+        self.open_result_button = ttk.Button(control_frame, text="결과 폴더 열기", command=self.open_result_folder, state='disabled')
+        self.open_result_button.pack(side=tk.LEFT, padx=5)
 
     def _browse_folder(self):
         """폴더 선택 다이얼로그"""
         folder_selected = filedialog.askdirectory()
         if folder_selected:
             self.source_path_var.set(os.path.normpath(folder_selected))
+            # 폴더가 바뀌면 결과 버튼 초기화
+            self.open_result_button.config(state='disabled')
+            self.result_path = None
 
     def append_log(self, message: str):
         """로그 창에 메시지 추가"""
@@ -73,6 +84,19 @@ class MainWindow:
         self.log_area.insert(tk.END, message + "\n")
         self.log_area.see(tk.END)
         self.log_area.config(state='disabled')
+
+    def open_result_folder(self):
+        """결과 폴더 열기"""
+        if self.result_path and Path(self.result_path).exists():
+            try:
+                os.startfile(self.result_path)
+            except AttributeError: # macOS/Linux 대응 (혹시 모를 경우)
+                if os.name == 'posix':
+                    subprocess.call(('xdg-open', self.result_path))
+                else:
+                    subprocess.call(('open', self.result_path))
+        else:
+            messagebox.showwarning("알림", "결과 폴더를 찾을 수 없습니다.")
 
     def start_processing(self):
         """변환 작업 시작"""
@@ -85,8 +109,12 @@ class MainWindow:
             messagebox.showerror("오류", "선택한 경로가 존재하지 않습니다.")
             return
 
+        # 결과 경로 설정 (예측)
+        self.result_path = str(Path(source_path) / "result")
+
         # UI 상태 업데이트
         self.start_button.config(state='disabled')
+        self.open_result_button.config(state='disabled')
         self.status_var.set("처리 중...")
         self.append_log(f"--- 작업 시작: {source_path} ---")
         
@@ -116,7 +144,15 @@ class MainWindow:
                                    f"불일치 {event.stats.pass_model_mismatch}, "
                                    f"토큰없음 {event.stats.pass_no_token}, 에러 {event.stats.error_count}")
                         self.append_log(f"요약: {summary}")
-                    messagebox.showinfo("완료", "작업이 성공적으로 완료되었습니다.")
+                    
+                    # 작업 완료 후 결과 폴더 열기 버튼 활성화
+                    self.open_result_button.config(state='normal')
+                    
+                    # 완료 팝업에서 바로 열기 제안
+                    ask_open = messagebox.askyesno("완료", "작업이 성공적으로 완료되었습니다.\n결과 폴더를 여시겠습니까?")
+                    if ask_open:
+                        self.open_result_folder()
+                        
                 elif event.type == EventType.ERROR_UI:
                     messagebox.showerror("오류", event.message)
                 
